@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS Wisata Sleman</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <!-- Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg:        #0f1923;
+      --surface:   #18293a;
+      --surface2:  #1e3347;
+      --accent:    #38c98e;
+      --accent2:   #f9a825;
+      --danger:    #e05252;
+      --text:      #e8f1f8;
+      --muted:     #7a99b8;
+      --border:    #243d55;
+      --wms-color: #4db8ff;
+      --wfs-color: #38c98e;
+      --panel-w:   340px;
+      --radius:    10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 20px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 1000;
+    }
+    header .logo {
+      width: 32px; height: 32px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    header h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.15rem;
+      color: var(--text);
+      letter-spacing: .4px;
+    }
+    header h1 span { color: var(--accent); }
+    header .badge {
+      margin-left: auto;
+      background: var(--accent2);
+      color: #1a1200;
+      font-size: .65rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 20px;
+      letter-spacing: .5px;
+    }
+    header .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #aaa;
+      margin-left: 8px;
+      transition: background .3s;
+    }
+    header .status-dot.ok  { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    header .status-dot.err { background: var(--danger); }
+
+    /* ── MAIN ── */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── SIDE PANEL ── */
+    .panel {
+      width: var(--panel-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .panel::-webkit-scrollbar { width: 4px; }
+    .panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .panel-section {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: .65rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    /* Basemap radio */
+    .radio-group { display: flex; flex-direction: column; gap: 8px; }
+    .radio-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .radio-item:hover { background: var(--surface2); }
+    .radio-item input[type=radio] { accent-color: var(--accent); cursor: pointer; }
+    .radio-label { font-size: .85rem; }
+
+    /* Layer toggles */
+    .layer-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--surface2);
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+      transition: border-color .2s;
+    }
+    .layer-item:hover { border-color: var(--accent); }
+    .layer-item input[type=checkbox] { accent-color: var(--accent); cursor: pointer; width: 16px; height: 16px; }
+    .layer-dot {
+      width: 12px; height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .layer-info { flex: 1; }
+    .layer-name { font-size: .85rem; font-weight: 600; }
+    .layer-sub  { font-size: .7rem; color: var(--muted); margin-top: 1px; }
+    .layer-badge {
+      font-size: .6rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 20px;
+      color: #fff;
+    }
+    .badge-wms { background: #1a5fa8; }
+    .badge-wfs { background: #1a7a52; }
+
+    /* Opacity slider */
+    .opacity-row {
+      display: flex; align-items: center; gap: 8px;
+      margin-top: 8px;
+    }
+    .opacity-row label { font-size: .7rem; color: var(--muted); min-width: 60px; }
+    .opacity-row input[type=range] {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 4px;
+    }
+    .opacity-val { font-size: .7rem; color: var(--accent); min-width: 28px; text-align: right; }
+
+    /* CQL Filter */
+    .filter-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-top: 4px;
+    }
+    .filter-box label { font-size: .75rem; color: var(--muted); display: block; margin-bottom: 6px; }
+    .filter-box input, .filter-box select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: .8rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .filter-box input:focus, .filter-box select:focus { border-color: var(--accent); }
+    .filter-box select option { background: var(--bg); }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 9px;
+      margin-top: 8px;
+      border-radius: 7px;
+      border: none;
+      font-family: inherit;
+      font-size: .8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn-primary { background: var(--accent); color: #0a1f15; }
+    .btn-primary:hover { opacity: .88; }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    /* LEGEND */
+    .legend-list { display: flex; flex-direction: column; gap: 6px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: .8rem; }
+    .legend-sym {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .legend-line {
+      width: 20px; height: 3px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .legend-poly {
+      width: 16px; height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    /* REQUEST LOG */
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: .68rem;
+      font-family: monospace;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .log-box .log-ok  { color: var(--accent); }
+    .log-box .log-err { color: var(--danger); }
+    .log-box .log-info{ color: var(--accent2); }
+
+    /* Zoom btn */
+    .btn-zoom {
+      background: linear-gradient(135deg, var(--accent), #2da870);
+      color: #0a1f15;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: .82rem;
+      cursor: pointer;
+      width: 100%;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: opacity .2s;
+      font-family: inherit;
+    }
+    .btn-zoom:hover { opacity: .88; }
+
+    /* ── MAP ── */
+    #map {
+      flex: 1;
+      position: relative;
+      background: #0c1a26;
+    }
+
+    /* ── POPUP ── */
+    .leaflet-popup-content-wrapper {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 8px 32px rgba(0,0,0,.6) !important;
+      padding: 0 !important;
+    }
+    .leaflet-popup-tip { background: var(--surface) !important; }
+    .leaflet-popup-content { margin: 0 !important; min-width: 220px; }
+    .popup-inner { padding: 14px 16px; }
+    .popup-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1rem;
+      color: var(--accent);
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .popup-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+    .popup-table td { padding: 3px 0; vertical-align: top; }
+    .popup-table td:first-child { color: var(--muted); padding-right: 10px; white-space: nowrap; }
+    .popup-table td:last-child { color: var(--text); font-weight: 500; }
+    .popup-type-badge {
+      display: inline-block;
+      margin-bottom: 8px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: .65rem;
+      font-weight: 700;
+      background: var(--accent2);
+      color: #1a1200;
+    }
+
+    /* GetFeatureInfo panel */
+    #gfi-panel {
+      position: absolute;
+      bottom: 16px; left: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      max-width: 280px;
+      max-height: 200px;
+      overflow-y: auto;
+      font-size: .78rem;
+      z-index: 700;
+      display: none;
+      box-shadow: 0 4px 20px rgba(0,0,0,.5);
+    }
+    #gfi-panel .gfi-title {
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    #gfi-close {
+      float: right;
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    /* Leaflet overrides */
+    .leaflet-control-zoom a {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+    .leaflet-control-zoom a:hover { background: var(--surface2) !important; }
+    .leaflet-control-attribution {
+      background: rgba(15,25,35,.8) !important;
+      color: var(--muted) !important;
+      font-size: .65rem !important;
+    }
+    .leaflet-control-attribution a { color: var(--accent) !important; }
+
+    /* Scale bar */
+    .leaflet-control-scale-line {
+      border-color: var(--muted) !important;
+      color: var(--muted) !important;
+      background: rgba(15,25,35,.7) !important;
+      font-size: .65rem !important;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo">🗺</div>
+  <h1>WebGIS <span>Wisata Sleman</span></h1>
+  <span class="badge">WMS + WFS</span>
+  <div class="status-dot" id="statusDot" title="Status koneksi GeoServer"></div>
+</header>
+
+<div class="main">
+
+  <!-- ── PANEL ── -->
+  <div class="panel">
+
+    <!-- BASEMAP -->
+    <div class="panel-section">
+      <div class="section-title">Basemap</div>
+      <div class="radio-group">
+        <label class="radio-item">
+          <input type="radio" name="basemap" value="osm" checked />
+          <span class="radio-label">OpenStreetMap</span>
+        </label>
+        <label class="radio-item">
+          <input type="radio" name="basemap" value="satellite" />
+          <span class="radio-label">Esri Satellite</span>
+        </label>
+        <label class="radio-item">
+          <input type="radio" name="basemap" value="topo" />
+          <span class="radio-label">OpenTopoMap</span>
+        </label>
+        <label class="radio-item">
+          <input type="radio" name="basemap" value="none" />
+          <span class="radio-label">Tanpa Basemap</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- LAYERS -->
+    <div class="panel-section">
+      <div class="section-title">Layer</div>
+
+      <!-- WMS layer -->
+      <div class="layer-item">
+        <input type="checkbox" id="chkWms" checked />
+        <div class="layer-dot" style="background:var(--wms-color)"></div>
+        <div class="layer-info">
+          <div class="layer-name">Batas Kab. Sleman</div>
+          <div class="layer-sub">batas_administrasi</div>
+        </div>
+        <span class="layer-badge badge-wms">WMS</span>
+      </div>
+      <div class="opacity-row">
+        <label>Opacity WMS</label>
+        <input type="range" id="opWms" min="0" max="100" value="70" />
+        <span class="opacity-val" id="opWmsVal">70%</span>
+      </div>
+
+      <!-- WFS layer -->
+      <div class="layer-item" style="margin-top:12px">
+        <input type="checkbox" id="chkWfs" checked />
+        <div class="layer-dot" style="background:var(--wfs-color)"></div>
+        <div class="layer-info">
+          <div class="layer-name">Tempat Wisata</div>
+          <div class="layer-sub">wisata_sleman</div>
+        </div>
+        <span class="layer-badge badge-wfs">WFS</span>
+      </div>
+      <div class="opacity-row">
+        <label>Opacity WFS</label>
+        <input type="range" id="opWfs" min="0" max="100" value="90" />
+        <span class="opacity-val" id="opWfsVal">90%</span>
+      </div>
+    </div>
+
+    <!-- CQL FILTER -->
+    <div class="panel-section">
+      <div class="section-title">CQL Filter (WFS)</div>
+      <div class="filter-box">
+        <label>Kategori Wisata</label>
+        <select id="filterKategori">
+          <option value="">— Semua Kategori —</option>
+          <option value="Alam">Alam</option>
+          <option value="Budaya">Budaya</option>
+          <option value="Buatan">Buatan</option>
+          <option value="Kuliner">Kuliner</option>
+          <option value="Sejarah">Sejarah</option>
+        </select>
+        <label style="margin-top:8px">Nama Wisata (LIKE)</label>
+        <input type="text" id="filterNama" placeholder="cth: Prambanan" />
+        <button class="btn btn-primary" id="btnApplyFilter">⚡ Terapkan Filter</button>
+        <button class="btn btn-secondary" id="btnResetFilter">✕ Reset</button>
+      </div>
+    </div>
+
+    <!-- GetFeatureInfo -->
+    <div class="panel-section">
+      <div class="section-title">GetFeatureInfo WMS</div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;cursor:pointer;">
+        <input type="checkbox" id="chkGFI" style="accent-color:var(--accent);width:16px;height:16px;" />
+        Aktifkan klik GetFeatureInfo
+      </label>
+      <p style="font-size:.7rem;color:var(--muted);margin-top:6px;">
+        Klik titik pada peta saat aktif untuk query WMS GetFeatureInfo.
+      </p>
+    </div>
+
+    <!-- ZOOM -->
+    <div class="panel-section">
+      <button class="btn-zoom" id="btnZoomWfs">📍 Zoom ke Data WFS</button>
+    </div>
+
+    <!-- LEGEND -->
+    <div class="panel-section">
+      <div class="section-title">Legenda</div>
+      <div class="legend-list">
+        <div class="legend-item">
+          <div class="legend-poly" style="background:rgba(77,184,255,.3);border:2px solid var(--wms-color)"></div>
+          Batas Kabupaten Sleman (WMS)
+        </div>
+        <div class="legend-item">
+          <div class="legend-sym" style="background:#ff6b35;border:2px solid #ff9a6c"></div>
+          Wisata Alam
+        </div>
+        <div class="legend-item">
+          <div class="legend-sym" style="background:#9b59b6;border:2px solid #c39bd3"></div>
+          Wisata Budaya &amp; Sejarah
+        </div>
+        <div class="legend-item">
+          <div class="legend-sym" style="background:#f9a825;border:2px solid #ffd54f"></div>
+          Wisata Buatan
+        </div>
+        <div class="legend-item">
+          <div class="legend-sym" style="background:#38c98e;border:2px solid #7fecc0"></div>
+          Wisata Kuliner
+        </div>
+        <div class="legend-item">
+          <div class="legend-sym" style="background:var(--accent);border:2px solid #7fecc0;border-radius:3px;transform:rotate(45deg)"></div>
+          &nbsp;&nbsp;Titik Terpilih / Hover
+        </div>
+      </div>
+    </div>
+
+    <!-- REQUEST LOG -->
+    <div class="panel-section">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div class="section-title" style="margin-bottom:0">Request Log</div>
+        <button class="btn btn-secondary" id="btnClearLog" style="padding:2px 10px;font-size:.7rem;width:auto">Clear</button>
+      </div>
+      <div class="log-box" id="logBox">
+        <span class="log-info">» WebGIS Wisata Sleman siap digunakan.</span><br/>
+        <span class="log-info">» Ganti GEOSERVER_URL di bawah dengan endpoint GeoServer Anda.</span>
+      </div>
+    </div>
+
+  </div><!-- /panel -->
+
+  <!-- ── MAP ── -->
+  <div id="map">
+    <div id="gfi-panel">
+      <button id="gfi-close" title="Tutup">✕</button>
+      <div class="gfi-title">GetFeatureInfo WMS</div>
+      <div id="gfi-content">—</div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- Leaflet JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   KONFIGURASI — Sesuaikan dengan GeoServer lokal Anda
+   ═══════════════════════════════════════════════════════════════ */
+const CFG = {
+  // Ganti dengan URL GeoServer Anda, misal: 'http://localhost:8080/geoserver'
+  GEOSERVER_URL: 'http://localhost:8080/geoserver',
+  WORKSPACE: 'sleman',          // nama workspace di GeoServer
+  WMS_LAYER:  'sleman:batas_administrasi', // layer WMS batas kabupaten
+  WFS_LAYER:  'sleman:wisata_sleman',      // layer WFS tempat wisata
+  WFS_TYPENAME: 'wisata_sleman',
+  // Nama atribut di layer WFS (sesuaikan dengan kolom di GeoServer)
+  ATTR: {
+    nama:      'nama_wisata',   // nama tempat wisata
+    kategori:  'kategori',      // kategori wisata
+    alamat:    'alamat',
+    kecamatan: 'kecamatan',
+    telp:      'telp',
+    tiket:     'harga_tiket',
+    jam:       'jam_buka',
+  },
+  // Bounding box Kabupaten Sleman (EPSG:4326)
+  BBOX_SLEMAN: [[7.52, 110.20], [-7.52, 110.71]],
+  CENTER: [-7.72, 110.45],
+  ZOOM: 11,
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   DATA FALLBACK (GeoJSON statis) — aktif saat GeoServer offline
+   Berisi 15 titik wisata representatif Sleman
+   ═══════════════════════════════════════════════════════════════ */
+const FALLBACK_WISATA = {
+  type: 'FeatureCollection',
+  features: [
+    { type:'Feature', properties:{ nama_wisata:'Candi Prambanan', kategori:'Sejarah', alamat:'Jl. Raya Solo-Yogyakarta, Prambanan', kecamatan:'Prambanan', telp:'0274-496401', harga_tiket:'Rp 50.000', jam_buka:'06.00–17.30' }, geometry:{ type:'Point', coordinates:[110.4914,-7.7520] } },
+    { type:'Feature', properties:{ nama_wisata:'Kaliurang', kategori:'Alam', alamat:'Kaliurang, Pakem', kecamatan:'Pakem', telp:'-', harga_tiket:'Rp 5.000', jam_buka:'07.00–17.00' }, geometry:{ type:'Point', coordinates:[110.4251,-7.5972] } },
+    { type:'Feature', properties:{ nama_wisata:'Merapi Park', kategori:'Buatan', alamat:'Jl. Kaliurang Km 22, Pakem', kecamatan:'Pakem', telp:'0274-895700', harga_tiket:'Rp 30.000', jam_buka:'08.00–17.00' } , geometry:{ type:'Point', coordinates:[110.4221,-7.6105] } },
+    { type:'Feature', properties:{ nama_wisata:'Tebing Breksi', kategori:'Alam', alamat:'Sambirejo, Prambanan', kecamatan:'Prambanan', telp:'-', harga_tiket:'Rp 10.000', jam_buka:'07.00–18.00' }, geometry:{ type:'Point', coordinates:[110.5089,-7.7683] } },
+    { type:'Feature', properties:{ nama_wisata:'Candi Ijo', kategori:'Sejarah', alamat:'Sambirejo, Prambanan', kecamatan:'Prambanan', telp:'-', harga_tiket:'Rp 5.000', jam_buka:'06.00–17.30' }, geometry:{ type:'Point', coordinates:[110.5152,-7.7731] } },
+    { type:'Feature', properties:{ nama_wisata:'Stonehenge Yogyakarta', kategori:'Buatan', alamat:'Sambirejo, Prambanan', kecamatan:'Prambanan', telp:'-', harga_tiket:'Rp 5.000', jam_buka:'07.00–17.00' }, geometry:{ type:'Point', coordinates:[110.5101,-7.7699] } },
+    { type:'Feature', properties:{ nama_wisata:'Desa Wisata Pentingsari', kategori:'Budaya', alamat:'Umbulharjo, Cangkringan', kecamatan:'Cangkringan', telp:'0274-898449', harga_tiket:'Paket', jam_buka:'08.00–17.00' }, geometry:{ type:'Point', coordinates:[110.4482,-7.6287] } },
+    { type:'Feature', properties:{ nama_wisata:'Lava Tour Merapi', kategori:'Alam', alamat:'Kinahrejo, Umbulharjo', kecamatan:'Cangkringan', telp:'-', harga_tiket:'Rp 350.000', jam_buka:'06.00–17.00' }, geometry:{ type:'Point', coordinates:[110.4399,-7.6081] } },
+    { type:'Feature', properties:{ nama_wisata:'Taman Wisata Matahari', kategori:'Buatan', alamat:'Jl. Magelang Km 28, Salam', kecamatan:'Salam', telp:'-', harga_tiket:'Rp 25.000', jam_buka:'08.00–17.00' }, geometry:{ type:'Point', coordinates:[110.2893,-7.5898] } },
+    { type:'Feature', properties:{ nama_wisata:'Candi Sambisari', kategori:'Sejarah', alamat:'Sambisari, Purwomartani', kecamatan:'Kalasan', telp:'-', harga_tiket:'Rp 5.000', jam_buka:'07.00–17.00' }, geometry:{ type:'Point', coordinates:[110.4604,-7.7447] } },
+    { type:'Feature', properties:{ nama_wisata:'Museum Gunung Merapi', kategori:'Budaya', alamat:'Jl. Boyong, Kaliurang', kecamatan:'Pakem', telp:'0274-895810', harga_tiket:'Rp 3.000', jam_buka:'08.00–16.00' }, geometry:{ type:'Point', coordinates:[110.4268,-7.6017] } },
+    { type:'Feature', properties:{ nama_wisata:'Taman Tebing Clereng', kategori:'Alam', alamat:'Clereng, Pengasih', kecamatan:'Mlati', telp:'-', harga_tiket:'Rp 10.000', jam_buka:'07.00–17.00' }, geometry:{ type:'Point', coordinates:[110.3202,-7.7651] } },
+    { type:'Feature', properties:{ nama_wisata:'Pasar Seni Gabusan', kategori:'Kuliner', alamat:'Jl. Parangtritis Km 9, Sewon', kecamatan:'Sewon', telp:'0274-368677', harga_tiket:'Gratis', jam_buka:'09.00–17.00' }, geometry:{ type:'Point', coordinates:[110.3623,-7.8432] } },
+    { type:'Feature', properties:{ nama_wisata:'Tlogo Putri Kaliurang', kategori:'Alam', alamat:'Kaliurang, Pakem', kecamatan:'Pakem', telp:'-', harga_tiket:'Rp 10.000', jam_buka:'07.00–17.00' }, geometry:{ type:'Point', coordinates:[110.4263,-7.5975] } },
+    { type:'Feature', properties:{ nama_wisata:'Sate Klathak Pak Pong', kategori:'Kuliner', alamat:'Jl. Imogiri Timur, Wonokromo', kecamatan:'Pleret', telp:'0274-442424', harga_tiket:'—', jam_buka:'10.00–22.00' }, geometry:{ type:'Point', coordinates:[110.4023,-7.8691] } },
+  ]
+};
+
+/* Batas Sleman sebagai polygon fallback */
+const FALLBACK_BATAS_SLEMAN = {
+  type:'Feature',
+  properties:{ nama:'Kabupaten Sleman' },
+  geometry:{
+    type:'Polygon',
+    coordinates:[[
+      [110.2053,-7.5429],[110.4855,-7.5198],[110.5997,-7.5549],
+      [110.7020,-7.6330],[110.7217,-7.7215],[110.6652,-7.8012],
+      [110.5525,-7.8543],[110.3890,-7.8870],[110.2852,-7.8401],
+      [110.1936,-7.7613],[110.1624,-7.6543],[110.2053,-7.5429]
+    ]]
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT MAP
+   ═══════════════════════════════════════════════════════════════ */
+const map = L.map('map', {
+  center: CFG.CENTER,
+  zoom: CFG.ZOOM,
+  zoomControl: true,
+});
+L.control.scale({ imperial: false }).addTo(map);
+
+/* ── BASEMAPS ── */
+const basemaps = {
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles © Esri',
+    maxZoom: 19,
+  }),
+  topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenTopoMap',
+    maxZoom: 17,
+  }),
+  none: L.tileLayer('', {}),
+};
+basemaps.osm.addTo(map);
+let currentBase = basemaps.osm;
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILITY
+   ═══════════════════════════════════════════════════════════════ */
+function log(msg, type = 'info') {
+  const box = document.getElementById('logBox');
+  const el = document.createElement('span');
+  el.className = 'log-' + type;
+  const ts = new Date().toLocaleTimeString('id-ID', { hour12: false });
+  el.textContent = `[${ts}] ${msg}`;
+  box.appendChild(el);
+  box.appendChild(document.createElement('br'));
+  box.scrollTop = box.scrollHeight;
+}
+
+function setStatus(ok) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot ' + (ok ? 'ok' : 'err');
+  dot.title = ok ? 'GeoServer terhubung' : 'GeoServer offline — menggunakan data lokal';
+}
+
+const colorByKat = {
+  'Alam':    '#ff6b35',
+  'Budaya':  '#9b59b6',
+  'Sejarah': '#9b59b6',
+  'Buatan':  '#f9a825',
+  'Kuliner': '#38c98e',
+};
+function getColor(kat) { return colorByKat[kat] || '#4db8ff'; }
+
+function makeDot(color, size = 14, opacity = 1) {
+  return L.divIcon({
+    className: '',
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2],
+    popupAnchor: [0, -(size/2 + 4)],
+    html: `<div style="
+      width:${size}px;height:${size}px;
+      background:${color};
+      border:2px solid rgba(255,255,255,.7);
+      border-radius:50%;
+      box-shadow:0 0 8px ${color}88;
+      opacity:${opacity};
+    "></div>`,
+  });
+}
+
+function buildPopup(props) {
+  const a = CFG.ATTR;
+  const kat = props[a.kategori] || 'Wisata';
+  const color = getColor(kat);
+  return `
+    <div class="popup-inner">
+      <span class="popup-type-badge" style="background:${color}20;color:${color};border:1px solid ${color}60">${kat}</span>
+      <div class="popup-title">${props[a.nama] || 'Tempat Wisata'}</div>
+      <table class="popup-table">
+        ${props[a.kecamatan] ? `<tr><td>Kecamatan</td><td>${props[a.kecamatan]}</td></tr>` : ''}
+        ${props[a.alamat]    ? `<tr><td>Alamat</td><td>${props[a.alamat]}</td></tr>` : ''}
+        ${props[a.tiket]     ? `<tr><td>Tiket</td><td>${props[a.tiket]}</td></tr>` : ''}
+        ${props[a.jam]       ? `<tr><td>Jam Buka</td><td>${props[a.jam]}</td></tr>` : ''}
+        ${props[a.telp]      ? `<tr><td>Telepon</td><td>${props[a.telp]}</td></tr>` : ''}
+      </table>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   WMS LAYER
+   ═══════════════════════════════════════════════════════════════ */
+let wmsLayer = null;
+let wmsLayerFallback = null;
+let wmsOpacity = 0.7;
+
+function addWmsLayer() {
+  if (wmsLayer) { map.removeLayer(wmsLayer); wmsLayer = null; }
+  if (wmsLayerFallback) { map.removeLayer(wmsLayerFallback); wmsLayerFallback = null; }
+  if (!document.getElementById('chkWms').checked) return;
+
+  log(`GET WMS → ${CFG.GEOSERVER_URL}/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=${CFG.WMS_LAYER}`, 'info');
+
+  wmsLayer = L.tileLayer.wms(CFG.GEOSERVER_URL + '/wms', {
+    layers: CFG.WMS_LAYER,
+    format: 'image/png',
+    transparent: true,
+    version: '1.1.1',
+    opacity: wmsOpacity,
+    attribution: 'WMS/WFS via GeoServer',
+  });
+
+  wmsLayer.on('load', () => { log(`WMS layer loaded ✓`, 'ok'); setStatus(true); });
+  wmsLayer.on('tileerror', () => {
+    log(`WMS error — fallback ke GeoJSON statis`, 'err');
+    setStatus(false);
+    if (document.getElementById('chkWms').checked) {
+      wmsLayerFallback = L.geoJSON(FALLBACK_BATAS_SLEMAN, {
+        style: { color: '#4db8ff', weight: 2, fillColor: '#4db8ff', fillOpacity: wmsOpacity * 0.3 }
+      }).addTo(map);
+    }
+  });
+
+  wmsLayer.addTo(map);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   WFS LAYER
+   ═══════════════════════════════════════════════════════════════ */
+let wfsLayer = null;
+let wfsBounds = null;
+let currentCql = '';
+
+function addWfsLayer(cqlFilter) {
+  if (wfsLayer) { map.removeLayer(wfsLayer); wfsLayer = null; }
+  if (!document.getElementById('chkWfs').checked) return;
+
+  const wfsOp = parseInt(document.getElementById('opWfs').value) / 100;
+  let url = CFG.GEOSERVER_URL + '/ows?service=WFS&version=1.0.0&request=GetFeature'
+    + '&typeName=' + CFG.WFS_LAYER
+    + '&outputFormat=application/json&srsName=EPSG:4326';
+  if (cqlFilter) url += '&CQL_FILTER=' + encodeURIComponent(cqlFilter);
+
+  log(`GET WFS → ${url.replace(CFG.GEOSERVER_URL, '[GS]')}`, 'info');
+
+  fetch(url)
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(data => {
+      if (!data.features || !data.features.length) throw new Error('no features');
+      renderWfs(data, wfsOp);
+      log(`WFS: ${data.features.length} fitur diterima ✓`, 'ok');
+      setStatus(true);
+    })
+    .catch(err => {
+      log(`WFS error (${err.message}) — fallback data lokal`, 'err');
+      setStatus(false);
+      let fallback = FALLBACK_WISATA;
+      if (cqlFilter) {
+        const kat = document.getElementById('filterKategori').value;
+        const nm  = document.getElementById('filterNama').value.toLowerCase();
+        fallback = {
+          ...fallback,
+          features: fallback.features.filter(f => {
+            const p = f.properties;
+            const katMatch = kat ? p.kategori === kat : true;
+            const nmMatch  = nm  ? p.nama_wisata.toLowerCase().includes(nm) : true;
+            return katMatch && nmMatch;
+          })
+        };
+        log(`Fallback: ${fallback.features.length} fitur setelah filter`, 'info');
+      }
+      renderWfs(fallback, wfsOp);
+    });
+}
+
+function renderWfs(data, opacity = 1) {
+  if (wfsLayer) { map.removeLayer(wfsLayer); wfsLayer = null; }
+
+  wfsLayer = L.geoJSON(data, {
+    pointToLayer(feature, latlng) {
+      const kat = feature.properties[CFG.ATTR.kategori] || '';
+      return L.marker(latlng, { icon: makeDot(getColor(kat), 16, opacity) });
+    },
+    onEachFeature(feature, layer) {
+      const p = feature.properties;
+      layer.bindPopup(buildPopup(p), { maxWidth: 300 });
+      layer.on('mouseover', function() {
+        if (this.setIcon) this.setIcon(makeDot('#ffffff', 20, 1));
+      });
+      layer.on('mouseout', function() {
+        const kat = p[CFG.ATTR.kategori] || '';
+        if (this.setIcon) this.setIcon(makeDot(getColor(kat), 16, opacity));
+      });
+    }
+  }).addTo(map);
+
+  if (wfsLayer.getBounds && wfsLayer.getBounds().isValid()) {
+    wfsBounds = wfsLayer.getBounds();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GetFeatureInfo (WMS)
+   ═══════════════════════════════════════════════════════════════ */
+function doGetFeatureInfo(e) {
+  if (!wmsLayer || !document.getElementById('chkGFI').checked) return;
+  const size = map.getSize();
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest(), ne = bounds.getNorthEast();
+  const url = CFG.GEOSERVER_URL + '/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo'
+    + `&LAYERS=${CFG.WMS_LAYER}&QUERY_LAYERS=${CFG.WMS_LAYER}`
+    + `&BBOX=${sw.lng},${sw.lat},${ne.lng},${ne.lat}`
+    + `&WIDTH=${size.x}&HEIGHT=${size.y}`
+    + `&X=${Math.round(e.containerPoint.x)}&Y=${Math.round(e.containerPoint.y)}`
+    + `&INFO_FORMAT=application/json&FEATURE_COUNT=5`;
+
+  log(`GetFeatureInfo → [${Math.round(e.containerPoint.x)},${Math.round(e.containerPoint.y)}]`, 'info');
+
+  fetch(url)
+    .then(r => r.json())
+    .then(data => {
+      const panel = document.getElementById('gfi-panel');
+      const content = document.getElementById('gfi-content');
+      if (data.features && data.features.length) {
+        const f = data.features[0];
+        const rows = Object.entries(f.properties || {})
+          .map(([k,v]) => `<tr><td style="color:var(--muted);padding-right:8px">${k}</td><td>${v}</td></tr>`)
+          .join('');
+        content.innerHTML = `<table style="font-size:.75rem;width:100%;border-collapse:collapse">${rows}</table>`;
+        log(`GFI: ${data.features.length} fitur ✓`, 'ok');
+      } else {
+        content.textContent = 'Tidak ada fitur di titik ini.';
+        log(`GFI: tidak ada fitur`, 'info');
+      }
+      panel.style.display = 'block';
+    })
+    .catch(() => {
+      document.getElementById('gfi-content').textContent = 'GFI error — GeoServer offline.';
+      document.getElementById('gfi-panel').style.display = 'block';
+      log(`GFI error`, 'err');
+    });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   EVENT LISTENERS
+   ═══════════════════════════════════════════════════════════════ */
+// Basemap switch
+document.querySelectorAll('input[name=basemap]').forEach(radio => {
+  radio.addEventListener('change', () => {
+    map.removeLayer(currentBase);
+    currentBase = basemaps[radio.value];
+    if (currentBase) currentBase.addTo(map);
+    log(`Basemap → ${radio.value}`, 'info');
+  });
+});
+
+// WMS toggle
+document.getElementById('chkWms').addEventListener('change', () => {
+  if (document.getElementById('chkWms').checked) {
+    addWmsLayer();
+  } else {
+    if (wmsLayer) { map.removeLayer(wmsLayer); wmsLayer = null; }
+    if (wmsLayerFallback) { map.removeLayer(wmsLayerFallback); wmsLayerFallback = null; }
+  }
+});
+
+// WFS toggle
+document.getElementById('chkWfs').addEventListener('change', () => {
+  addWfsLayer(currentCql);
+});
+
+// Opacity WMS
+document.getElementById('opWms').addEventListener('input', function() {
+  wmsOpacity = this.value / 100;
+  document.getElementById('opWmsVal').textContent = this.value + '%';
+  if (wmsLayer) wmsLayer.setOpacity(wmsOpacity);
+  if (wmsLayerFallback) wmsLayerFallback.setStyle({ fillOpacity: wmsOpacity * 0.3 });
+});
+
+// Opacity WFS
+document.getElementById('opWfs').addEventListener('input', function() {
+  document.getElementById('opWfsVal').textContent = this.value + '%';
+  addWfsLayer(currentCql); // re-render dengan opacity baru
+});
+
+// CQL Filter Apply
+document.getElementById('btnApplyFilter').addEventListener('click', () => {
+  const kat = document.getElementById('filterKategori').value;
+  const nm  = document.getElementById('filterNama').value.trim();
+  const parts = [];
+  if (kat) parts.push(`${CFG.ATTR.kategori} = '${kat}'`);
+  if (nm)  parts.push(`${CFG.ATTR.nama} LIKE '%${nm}%'`);
+  currentCql = parts.join(' AND ');
+  log(`CQL Filter: ${currentCql || '(none)'}`, 'info');
+  addWfsLayer(currentCql);
+});
+
+// CQL Filter Reset
+document.getElementById('btnResetFilter').addEventListener('click', () => {
+  document.getElementById('filterKategori').value = '';
+  document.getElementById('filterNama').value = '';
+  currentCql = '';
+  log('Filter di-reset', 'info');
+  addWfsLayer('');
+});
+
+// Zoom to WFS
+document.getElementById('btnZoomWfs').addEventListener('click', () => {
+  if (wfsBounds) {
+    map.fitBounds(wfsBounds, { padding: [40, 40] });
+    log('Zoom ke WFS bounds', 'info');
+  } else {
+    map.setView(CFG.CENTER, CFG.ZOOM);
+    log('WFS bounds belum tersedia — zoom ke default Sleman', 'info');
+  }
+});
+
+// GetFeatureInfo
+map.on('click', doGetFeatureInfo);
+
+// GFI close
+document.getElementById('gfi-close').addEventListener('click', () => {
+  document.getElementById('gfi-panel').style.display = 'none';
+});
+
+// Clear log
+document.getElementById('btnClearLog').addEventListener('click', () => {
+  document.getElementById('logBox').innerHTML = '';
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT: load WMS + WFS
+   ═══════════════════════════════════════════════════════════════ */
+addWmsLayer();
+addWfsLayer('');
+log(`Center: ${CFG.CENTER} | Zoom: ${CFG.ZOOM}`, 'info');
+</script>
+</body>
+</html>
